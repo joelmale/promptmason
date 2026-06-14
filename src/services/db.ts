@@ -675,7 +675,7 @@ export async function initDatabase(): Promise<void> {
         title: "Awwwards Interactive Generator (React + Framer Motion)",
         category: "Templates",
         content: `Act as a world-class Frontend Developer and Awwwards-winning Art Director. 
-Build a React component using Tailwind CSS and Framer Motion that implements:
+Build a {{library|React|Vue|Solid}} component using {{styling|Tailwind CSS|Vanilla CSS|CSS Modules}} and {{animation|Framer Motion|GSAP|Vanilla CSS Transitions}} that implements:
 1. Bento Grid Asymmetry 
 2. Magnetic UI Elements
 3. Neobrutalism aesthetics
@@ -701,7 +701,7 @@ Create a full-screen canvas background that implements:
 Requirements:
 - Ensure the code uses strict TypeScript. Create specific generic types or interfaces for Three.js refs and instanced meshes. Do not use 'any'.
 - Use \`@react-three/fiber\` and \`@react-three/drei\`.
-- Create an \`InstancedMesh\` of 5,000 tiny spheres.
+- Create an \`InstancedMesh\` of {{particle_count|1,000|5,000|10,000}} tiny {{particle_shape|spheres|boxes|toruses}}.
 - Use a custom vertex shader (via \`shaderMaterial\`) to animate the particles in a slow, continuous wave.
 - Tie the \`useFrame\` hook to the mouse position so that the particle wave reacts and displaces when the cursor moves over it.
 - Use \`EffectComposer\` from \`@react-three/postprocessing\` to add a strong \`Bloom\` effect, giving the particles a neon, cyberpunk glow against a pure \`#050505\` background.`,
@@ -720,7 +720,7 @@ Integrate the following design skills:
 Requirements:
 - Write robust TypeScript. Use explicit return types for your functional components and type all DOM refs properly (e.g., \`RefObject<HTMLDivElement>\`). No 'any' types allowed.
 - Generate a full-screen hero section. The background should feature a subtle SVG noise/grain filter overlay created entirely in CSS/SVG.
-- The typography must use a high-contrast serif font style (via Tailwind classes).
+- The typography must use a high-contrast {{font_style|serif|sans-serif|monospace}} font style.
 - Use \`gsap.fromTo\` and \`ScrollTrigger\` (or just an intersection observer) to reveal an oversized headline. Break the headline into lines, set the parent to \`overflow-hidden\`, and animate the lines translating up from \`y: 100%\` to \`y: 0%\` with a custom ease (e.g., \`power4.out\`).
 - Include a kinetic typography element—a circular "Scroll Down" badge—that infinitely rotates in the bottom right corner using GSAP.`,
         tags: ["gsap", "typography", "nextjs", "editorial", "scrollytelling"]

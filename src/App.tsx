@@ -26,7 +26,7 @@ import {
 } from "./services/db";
 import { runCritic, CriticResult } from "./services/critic";
 import { LibraryItem } from "./components/LibraryItem";
-import { CanvasItem, AssembledItem } from "./components/CanvasItem";
+import { CanvasItem, AssembledItem, parseVariables } from "./components/CanvasItem";
 import {
   Sparkles,
   Plus,
@@ -39,7 +39,8 @@ import {
   X,
   Cpu,
   Trash2,
-  AlertCircle
+  AlertCircle,
+  Download
 } from "lucide-react";
 
 interface CanvasSectionDropzoneProps {
@@ -48,6 +49,8 @@ interface CanvasSectionDropzoneProps {
   description: string;
   items: AssembledItem[];
   onRemoveItem: (canvasId: string) => void;
+  variableValues: Record<string, Record<string, string>>;
+  onVariableChange: (canvasId: string, name: string, value: string) => void;
 }
 
 function CanvasSectionDropzone({
@@ -55,7 +58,9 @@ function CanvasSectionDropzone({
   title,
   description,
   items,
-  onRemoveItem
+  onRemoveItem,
+  variableValues,
+  onVariableChange
 }: CanvasSectionDropzoneProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `section_${sectionId}`
@@ -100,6 +105,8 @@ function CanvasSectionDropzone({
                 item={item}
                 index={index}
                 onRemove={onRemoveItem}
+                variableValues={variableValues[item.canvasId] || {}}
+                onVariableChange={onVariableChange}
               />
             ))
           )}
@@ -112,9 +119,16 @@ function CanvasSectionDropzone({
 interface CanvasDropzoneProps {
   assembledItems: AssembledItem[];
   onRemoveItem: (canvasId: string) => void;
+  variableValues: Record<string, Record<string, string>>;
+  onVariableChange: (canvasId: string, name: string, value: string) => void;
 }
 
-function CanvasDropzone({ assembledItems, onRemoveItem }: CanvasDropzoneProps) {
+function CanvasDropzone({
+  assembledItems,
+  onRemoveItem,
+  variableValues,
+  onVariableChange
+}: CanvasDropzoneProps) {
   const sections = [
     {
       id: "system" as const,
@@ -163,6 +177,8 @@ function CanvasDropzone({ assembledItems, onRemoveItem }: CanvasDropzoneProps) {
             description={sect.description}
             items={assembledItems.filter((item) => item.section === sect.id)}
             onRemoveItem={onRemoveItem}
+            variableValues={variableValues}
+            onVariableChange={onVariableChange}
           />
         ))}
       </div>
@@ -182,6 +198,19 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+
+  // Dynamic Variables State
+  const [variableValues, setVariableValues] = useState<Record<string, Record<string, string>>>({});
+
+  const handleVariableChange = (canvasId: string, name: string, value: string) => {
+    setVariableValues((prev) => ({
+      ...prev,
+      [canvasId]: {
+        ...(prev[canvasId] || {}),
+        [name]: value
+      }
+    }));
+  };
 
   // Critic Run States
   const [criticOutput, setCriticOutput] = useState<string>("");
@@ -297,7 +326,7 @@ export default function App() {
     setAssembledItems([]);
   };
 
-  // Compile prompt by logical sections
+  // Compile prompt by logical sections with resolved variables
   const compiledPrompt = useMemo(() => {
     return ["system", "stack", "skills", "constraints"]
       .map((sectId) => {
@@ -309,12 +338,21 @@ export default function App() {
                        : sectId === "skills" ? "DESIGN SKILLS"
                        : "STRICT CONSTRAINTS";
         
-        const content = sectItems.map((item) => item.fragment.content).join("\n\n");
+        const content = sectItems.map((item) => {
+          let text = item.fragment.content;
+          const vars = variableValues[item.canvasId] || {};
+          const parsed = parseVariables(text);
+          for (const v of parsed) {
+            const userVal = vars[v.name] || "";
+            text = text.replace(v.raw, userVal);
+          }
+          return text;
+        }).join("\n\n");
         return `### ${sectName}\n${content}`;
       })
       .filter(Boolean)
       .join("\n\n");
-  }, [assembledItems]);
+  }, [assembledItems, variableValues]);
 
   // Run critic wrapper
   const handleRunCritic = async () => {
@@ -345,6 +383,24 @@ export default function App() {
       setTimeout(() => setIsCopied(false), 2000);
     } catch (err) {
       console.error("Clipboard copy failed:", err);
+    }
+  };
+
+  // Export compiled prompt as a file
+  const handleExportFile = (filename: string) => {
+    if (!compiledPrompt.trim()) return;
+    try {
+      const blob = new Blob([compiledPrompt], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Export file failed:", err);
     }
   };
 
@@ -682,6 +738,8 @@ export default function App() {
           <CanvasDropzone
             assembledItems={assembledItems}
             onRemoveItem={handleRemoveCanvasItem}
+            variableValues={variableValues}
+            onVariableChange={handleVariableChange}
           />
         </main>
 
@@ -698,24 +756,45 @@ export default function App() {
               </span>
             </div>
             {assembledItems.length > 0 && (
-              <button
-                onClick={handleCopy}
-                className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-300 bg-slate-800/60 hover:bg-slate-700/60 border border-slate-700/40 rounded-lg transition-all cursor-pointer"
-              >
-                {isCopied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-[11px] text-emerald-400 font-medium">
-                      Copied!
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Clipboard className="w-3.5 h-3.5 text-slate-400" />
-                    <span className="text-[11px]">Copy Prompt</span>
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={handleCopy}
+                  className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-300 bg-slate-800/60 hover:bg-slate-700/60 border border-slate-700/40 rounded-lg transition-all cursor-pointer"
+                  title="Copy compiled prompt to clipboard"
+                >
+                  {isCopied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="text-[11px] text-emerald-400 font-medium">
+                        Copied!
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Clipboard className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="text-[11px]">Copy</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => handleExportFile(".cursorrules")}
+                  className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-300 bg-slate-800/60 hover:bg-slate-700/60 border border-slate-700/40 rounded-lg transition-all cursor-pointer"
+                  title="Export compiled prompt as .cursorrules file"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-[11px]">.cursorrules</span>
+                </button>
+
+                <button
+                  onClick={() => handleExportFile(".prompt")}
+                  className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-300 bg-slate-800/60 hover:bg-slate-700/60 border border-slate-700/40 rounded-lg transition-all cursor-pointer"
+                  title="Export compiled prompt as .prompt file"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-[11px]">.prompt</span>
+                </button>
+              </div>
             )}
           </div>
 

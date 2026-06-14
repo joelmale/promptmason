@@ -2,6 +2,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Fragment } from "../services/db";
 import { X, GripVertical } from "lucide-react";
+import { useMemo } from "react";
 
 export interface AssembledItem {
   canvasId: string;
@@ -9,13 +10,46 @@ export interface AssembledItem {
   section: "system" | "stack" | "skills" | "constraints";
 }
 
+export interface FragmentVariable {
+  name: string;
+  raw: string;
+  options?: string[];
+}
+
+export function parseVariables(content: string): FragmentVariable[] {
+  const regex = /\{\{([a-zA-Z0-9_-]+)(?:\|([^}]+))?\}\}/g;
+  const variables: FragmentVariable[] = [];
+  while (true) {
+    const match = regex.exec(content);
+    if (match === null) break;
+    
+    if (variables.some((v) => v.raw === match[0])) continue;
+    const name = match[1];
+    const optionsStr = match[2];
+    variables.push({
+      name,
+      raw: match[0],
+      options: optionsStr ? optionsStr.split("|").map((o) => o.trim()) : undefined
+    });
+  }
+  return variables;
+}
+
 interface CanvasItemProps {
   item: AssembledItem;
   index: number;
   onRemove: (canvasId: string) => void;
+  variableValues: Record<string, string>;
+  onVariableChange: (canvasId: string, name: string, value: string) => void;
 }
 
-export function CanvasItem({ item, index, onRemove }: CanvasItemProps) {
+export function CanvasItem({
+  item,
+  index,
+  onRemove,
+  variableValues,
+  onVariableChange
+}: CanvasItemProps) {
   const {
     attributes,
     listeners,
@@ -44,6 +78,10 @@ export function CanvasItem({ item, index, onRemove }: CanvasItemProps) {
         return "bg-slate-500/20 text-slate-300 border-slate-500/30";
     }
   };
+
+  const variables = useMemo(() => {
+    return parseVariables(item.fragment.content);
+  }, [item.fragment.content]);
 
   return (
     <div
@@ -83,9 +121,52 @@ export function CanvasItem({ item, index, onRemove }: CanvasItemProps) {
             {item.fragment.category}
           </span>
         </div>
-        <p className="text-xs text-slate-300 leading-relaxed font-sans line-clamp-3 bg-slate-950/30 p-2 rounded-lg border border-slate-800/50 font-light">
+        <p className="text-xs text-slate-300 leading-relaxed font-sans line-clamp-3 bg-slate-955/30 p-2 rounded-lg border border-slate-800/50 font-light">
           {item.fragment.content}
         </p>
+
+        {/* Dynamic Variables Form */}
+        {variables.length > 0 && (
+          <div className="mt-3 p-2.5 bg-slate-950/40 rounded-lg border border-slate-800/60 flex flex-col gap-2 shrink-0">
+            <div className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">
+              Template Placeholders
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {variables.map((v) => {
+                const val = variableValues[v.name] ?? "";
+                return (
+                  <div key={v.name} className="flex flex-col gap-0.5">
+                    <label className="text-[9px] font-medium text-slate-400 capitalize">
+                      {v.name.replace(/_/g, " ")}
+                    </label>
+                    {v.options ? (
+                      <select
+                        value={val}
+                        onChange={(e) => onVariableChange(item.canvasId, v.name, e.target.value)}
+                        className="px-2 py-0.5 text-xs bg-slate-900 border border-slate-850 rounded text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors cursor-pointer"
+                      >
+                        <option value="">Choose...</option>
+                        {v.options.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        placeholder={`e.g. ${v.name}`}
+                        value={val}
+                        onChange={(e) => onVariableChange(item.canvasId, v.name, e.target.value)}
+                        className="px-2 py-0.5 text-xs bg-slate-900 border border-slate-850 rounded text-slate-200 focus:outline-none focus:border-indigo-500 transition-colors"
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Remove Button */}
