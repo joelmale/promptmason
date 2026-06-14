@@ -38,6 +38,18 @@ export function LibraryItem({ fragment, onDelete }: LibraryItemProps) {
         isDragging ? "opacity-50 border-indigo-500 bg-slate-900/80 shadow-indigo-500/10 shadow-lg" : ""
       }`}
     >
+      {fragment.image_url && (
+        <div className="w-full h-24 overflow-hidden rounded-lg border border-slate-750/30 relative shrink-0 bg-slate-900/40 flex items-center justify-center">
+          <img
+            src={fragment.image_url}
+            alt={fragment.title}
+            className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+            draggable={false}
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/20 to-transparent pointer-events-none" />
+        </div>
+      )}
+
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           {/* Drag Handle */}

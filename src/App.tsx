@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import Fuse from "fuse.js";
 import { invoke } from "@tauri-apps/api/core";
 import {
   DndContext,
@@ -41,26 +42,106 @@ import {
   AlertCircle
 } from "lucide-react";
 
+interface CanvasSectionDropzoneProps {
+  sectionId: "system" | "stack" | "skills" | "constraints";
+  title: string;
+  description: string;
+  items: AssembledItem[];
+  onRemoveItem: (canvasId: string) => void;
+}
+
+function CanvasSectionDropzone({
+  sectionId,
+  title,
+  description,
+  items,
+  onRemoveItem
+}: CanvasSectionDropzoneProps) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: `section_${sectionId}`
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`flex flex-col gap-2 p-4 rounded-xl border transition-all ${
+        isOver
+          ? "bg-indigo-950/20 border-indigo-500/40 shadow-inner"
+          : "bg-slate-900/10 border-slate-800/50"
+      }`}
+    >
+      <div className="flex items-center justify-between border-b border-slate-800/40 pb-2 mb-2">
+        <div>
+          <h3 className="font-semibold text-slate-200 text-xs tracking-wide uppercase">
+            {title}
+          </h3>
+          <p className="text-[10px] text-slate-500 font-light mt-0.5">
+            {description}
+          </p>
+        </div>
+        <span className="text-[10px] bg-slate-900/60 px-1.5 py-0.5 rounded border border-slate-800 text-slate-400 font-mono">
+          {items.length}
+        </span>
+      </div>
+
+      <SortableContext
+        items={items.map((item) => `canvas_${item.canvasId}`)}
+        strategy={verticalListSortingStrategy}
+      >
+        <div className="flex flex-col gap-2 min-h-[80px]">
+          {items.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center p-4 border border-dashed border-slate-800/60 rounded-lg text-center text-slate-600 text-[10px] font-light">
+              Drag blocks here
+            </div>
+          ) : (
+            items.map((item, index) => (
+              <CanvasItem
+                key={item.canvasId}
+                item={item}
+                index={index}
+                onRemove={onRemoveItem}
+              />
+            ))
+          )}
+        </div>
+      </SortableContext>
+    </div>
+  );
+}
+
 interface CanvasDropzoneProps {
   assembledItems: AssembledItem[];
   onRemoveItem: (canvasId: string) => void;
 }
 
 function CanvasDropzone({ assembledItems, onRemoveItem }: CanvasDropzoneProps) {
-  const { setNodeRef, isOver } = useDroppable({
-    id: "canvas-dropzone"
-  });
+  const sections = [
+    {
+      id: "system" as const,
+      title: "1. System Persona",
+      description: "Define the AI's role, identity, tone, and core behavior."
+    },
+    {
+      id: "stack" as const,
+      title: "2. Tech Stack",
+      description: "Languages, frameworks, runtimes, and developer tooling."
+    },
+    {
+      id: "skills" as const,
+      title: "3. Design Skills",
+      description: "Visual guidelines, animations, typography, and styles."
+    },
+    {
+      id: "constraints" as const,
+      title: "4. Strict Constraints",
+      description: "Coding standards, accessibility, performance, and boundaries."
+    }
+  ];
 
   return (
-    <div
-      ref={setNodeRef}
-      className={`flex-1 overflow-y-auto p-6 flex flex-col gap-3.5 min-h-[300px] custom-scrollbar transition-all ${
-        isOver ? "bg-indigo-950/10 border-2 border-indigo-500/20" : ""
-      }`}
-      id="canvas-dropzone"
-    >
+    <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-5 custom-scrollbar" id="canvas-dropzone">
       {assembledItems.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-center max-w-sm mx-auto select-none pointer-events-none">
+        <div className="flex-1 flex flex-col items-center justify-center text-center max-w-sm mx-auto select-none pointer-events-none my-12">
           <div className="w-12 h-12 bg-slate-900/40 rounded-2xl border border-slate-800 flex items-center justify-center mb-4 text-slate-500">
             <Sparkles className="w-6 h-6 animate-pulse" />
           </div>
@@ -68,27 +149,23 @@ function CanvasDropzone({ assembledItems, onRemoveItem }: CanvasDropzoneProps) {
             Canvas is empty
           </h3>
           <p className="text-xs text-slate-500 font-light mt-1.5 leading-relaxed">
-            Drag and drop prompt blocks from the Library sidebar into this
-            workspace. Drag them vertically to rearrange.
+            Drag and drop prompt blocks from the Library sidebar into any of the 4 canvas sections below.
           </p>
         </div>
-      ) : (
-        <SortableContext
-          items={assembledItems.map((item) => `canvas_${item.canvasId}`)}
-          strategy={verticalListSortingStrategy}
-        >
-          <div className="flex flex-col gap-3">
-            {assembledItems.map((item, index) => (
-              <CanvasItem
-                key={item.canvasId}
-                item={item}
-                index={index}
-                onRemove={onRemoveItem}
-              />
-            ))}
-          </div>
-        </SortableContext>
-      )}
+      ) : null}
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        {sections.map((sect) => (
+          <CanvasSectionDropzone
+            key={sect.id}
+            sectionId={sect.id}
+            title={sect.title}
+            description={sect.description}
+            items={assembledItems.filter((item) => item.section === sect.id)}
+            onRemoveItem={onRemoveItem}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -104,6 +181,7 @@ export default function App() {
   const [assembledItems, setAssembledItems] = useState<AssembledItem[]>([]);
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
   // Critic Run States
   const [criticOutput, setCriticOutput] = useState<string>("");
@@ -219,10 +297,24 @@ export default function App() {
     setAssembledItems([]);
   };
 
-  // Compile
-  const compiledPrompt = assembledItems
-    .map((item) => item.fragment.content)
-    .join("\n\n");
+  // Compile prompt by logical sections
+  const compiledPrompt = useMemo(() => {
+    return ["system", "stack", "skills", "constraints"]
+      .map((sectId) => {
+        const sectItems = assembledItems.filter((item) => item.section === sectId);
+        if (sectItems.length === 0) return "";
+        
+        const sectName = sectId === "system" ? "SYSTEM PERSONA"
+                       : sectId === "stack" ? "TECH STACK"
+                       : sectId === "skills" ? "DESIGN SKILLS"
+                       : "STRICT CONSTRAINTS";
+        
+        const content = sectItems.map((item) => item.fragment.content).join("\n\n");
+        return `### ${sectName}\n${content}`;
+      })
+      .filter(Boolean)
+      .join("\n\n");
+  }, [assembledItems]);
 
   // Run critic wrapper
   const handleRunCritic = async () => {
@@ -288,79 +380,125 @@ export default function App() {
 
     if (!over) return;
 
+    // Helper to determine the target section from overId
+    const getTargetSection = (id: string): "system" | "stack" | "skills" | "constraints" | null => {
+      if (id === "section_system") return "system";
+      if (id === "section_stack") return "stack";
+      if (id === "section_skills") return "skills";
+      if (id === "section_constraints") return "constraints";
+      if (id.startsWith("canvas_")) {
+        const targetCanvasId = id.replace("canvas_", "");
+        const targetItem = assembledItems.find((item) => item.canvasId === targetCanvasId);
+        return targetItem ? targetItem.section : null;
+      }
+      return null;
+    };
+
+    const targetSection = getTargetSection(overId);
+    if (!targetSection) return;
+
     // 1. Dragging from library to canvas
     if (activeIdVal.startsWith("library_")) {
       const fragmentId = activeIdVal.replace("library_", "");
       const fragment = fragments.find((f) => f.id === fragmentId);
 
-      invoke("log_message", { msg: `Library drop evaluation: fragmentId=${fragmentId}, found=${!!fragment}, targetOverId=${overId}` }).catch(console.error);
-
       if (fragment) {
-        if (overId === "canvas-dropzone" || overId.startsWith("canvas_")) {
-          const newItem: AssembledItem = {
-            canvasId: crypto.randomUUID(),
-            fragment
-          };
+        const newItem: AssembledItem = {
+          canvasId: crypto.randomUUID(),
+          fragment,
+          section: targetSection
+        };
 
-          // If dropped over a specific canvas item, insert it before that item
-          if (overId.startsWith("canvas_")) {
-            const targetCanvasId = overId.replace("canvas_", "");
-            const targetIndex = assembledItems.findIndex(
-              (item) => item.canvasId === targetCanvasId
-            );
-            if (targetIndex !== -1) {
-              const updated = [...assembledItems];
-              updated.splice(targetIndex, 0, newItem);
-              setAssembledItems(updated);
-              return;
-            }
+        // If dropped over a specific canvas item, insert it before/after that item
+        if (overId.startsWith("canvas_")) {
+          const targetCanvasId = overId.replace("canvas_", "");
+          const targetIndex = assembledItems.findIndex(
+            (item) => item.canvasId === targetCanvasId
+          );
+          if (targetIndex !== -1) {
+            const updated = [...assembledItems];
+            updated.splice(targetIndex, 0, newItem);
+            setAssembledItems(updated);
+            return;
           }
-
-          // Otherwise, append to the end of the canvas
-          setAssembledItems((prev) => [...prev, newItem]);
         }
+
+        // Otherwise, append to the end of the specified section
+        setAssembledItems((prev) => [...prev, newItem]);
       }
     }
 
-    // 2. Dragging/Reordering within the canvas
-    if (activeIdVal.startsWith("canvas_") && overId.startsWith("canvas_")) {
+    // 2. Dragging/Reordering within/between canvas sections
+    if (activeIdVal.startsWith("canvas_")) {
       const activeCanvasId = activeIdVal.replace("canvas_", "");
-      const overCanvasId = overId.replace("canvas_", "");
-
       const oldIndex = assembledItems.findIndex(
         (item) => item.canvasId === activeCanvasId
       );
-      const newIndex = assembledItems.findIndex(
-        (item) => item.canvasId === overCanvasId
-      );
 
-      if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
+      if (oldIndex !== -1) {
         const updated = [...assembledItems];
-        const [moved] = updated.splice(oldIndex, 1);
-        updated.splice(newIndex, 0, moved);
-        setAssembledItems(updated);
+
+        // If dropped over a section ID directly (moving it to the end of that section)
+        if (overId.startsWith("section_")) {
+          const [moved] = updated.splice(oldIndex, 1);
+          moved.section = targetSection;
+          updated.push(moved);
+          setAssembledItems(updated);
+        }
+        // If dropped over another canvas item
+        else if (overId.startsWith("canvas_")) {
+          const overCanvasId = overId.replace("canvas_", "");
+          const newIndex = assembledItems.findIndex(
+            (item) => item.canvasId === overCanvasId
+          );
+
+          if (newIndex !== -1) {
+            const [moved] = updated.splice(oldIndex, 1);
+            moved.section = targetSection;
+            updated.splice(newIndex, 0, moved);
+            setAssembledItems(updated);
+          }
+        }
       }
     }
   };
 
-  // Filter & Search library items
-  const filteredFragments = fragments.filter((f) => {
-    const matchesSearch =
-      f.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      f.content.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      f.tags.some((tag) => tag.toLowerCase().includes(searchTerm.toLowerCase()));
+  // Extract all tags dynamically
+  const allTags = useMemo(() => {
+    return Array.from(new Set(fragments.flatMap((f) => f.tags))).sort();
+  }, [fragments]);
 
-    const matchesCategory =
-      selectedCategory === "All" || f.category === selectedCategory;
+  // Filter & Search library items using Fuse.js
+  const filteredFragments = useMemo(() => {
+    let list = fragments;
+    if (selectedCategory !== "All") {
+      list = list.filter((f) => f.category === selectedCategory);
+    }
 
-    return matchesSearch && matchesCategory;
-  });
+    if (selectedTags.length > 0) {
+      list = list.filter((f) =>
+        selectedTags.every((t) => f.tags.includes(t))
+      );
+    }
+
+    if (searchTerm.trim() !== "") {
+      const fuse = new Fuse(list, {
+        keys: ["title", "content", "tags"],
+        threshold: 0.4
+      });
+      return fuse.search(searchTerm).map((result) => result.item);
+    }
+
+    return list;
+  }, [fragments, selectedCategory, selectedTags, searchTerm]);
 
   // Extract categories dynamically
-  const categories = [
-    "All",
-    ...Array.from(new Set(fragments.map((f) => f.category)))
-  ];
+  const categories = useMemo(() => {
+    return [
+      "All",
+      ...Array.from(new Set(fragments.map((f) => f.category)))
+    ];
+  }, [fragments]);
 
   // Droppable hook removed from parent App component because it must reside inside the children of DndContext.
 
@@ -457,6 +595,42 @@ export default function App() {
               </button>
             ))}
           </div>
+
+          {/* Tag Cloud */}
+          {allTags.length > 0 && (
+            <div className="px-3.5 py-2 border-b border-slate-800/40 select-none shrink-0 max-h-24 overflow-y-auto custom-scrollbar flex flex-wrap gap-1 bg-slate-900/10">
+              {allTags.map((tag) => {
+                const isSelected = selectedTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    onClick={() => {
+                      setSelectedTags((prev) =>
+                        prev.includes(tag)
+                          ? prev.filter((t) => t !== tag)
+                          : [...prev, tag]
+                      );
+                    }}
+                    className={`px-1.5 py-0.5 rounded text-[10px] border transition-all cursor-pointer ${
+                      isSelected
+                        ? "bg-indigo-600/30 border-indigo-500 text-indigo-200"
+                        : "bg-slate-900/40 border-slate-800/50 text-slate-400 hover:border-slate-700 hover:text-slate-300"
+                    }`}
+                  >
+                    #{tag}
+                  </button>
+                );
+              })}
+              {selectedTags.length > 0 && (
+                <button
+                  onClick={() => setSelectedTags([])}
+                  className="px-1.5 py-0.5 rounded text-[10px] border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 cursor-pointer ml-auto"
+                >
+                  Clear Tags
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Scrollable Library List */}
           <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 min-h-0 custom-scrollbar">

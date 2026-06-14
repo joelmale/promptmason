@@ -6,6 +6,7 @@ import { X, GripVertical } from "lucide-react";
 export interface AssembledItem {
   canvasId: string;
   fragment: Fragment;
+  section: "system" | "stack" | "skills" | "constraints";
 }
 
 interface CanvasItemProps {

@@ -6,6 +6,7 @@ export interface Fragment {
   category: string;
   content: string;
   tags: string[];
+  image_url?: string;
   created_at?: string;
 }
 
@@ -15,6 +16,7 @@ interface DbFragment {
   category: string;
   content: string;
   tags: string;
+  image_url?: string;
   created_at: string;
 }
 
@@ -46,9 +48,17 @@ export async function initDatabase(): Promise<void> {
       category TEXT NOT NULL,
       content TEXT NOT NULL,
       tags TEXT NOT NULL,
+      image_url TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  // Migrate table: Add image_url column if it doesn't exist on older databases
+  try {
+    await db.execute("ALTER TABLE fragments ADD COLUMN image_url TEXT");
+  } catch (e) {
+    // Column already exists, ignore
+  }
 
   // Seed data check
   const countRows = await db.select<CountResult[]>(
@@ -753,15 +763,34 @@ Constraint: The solution must rely purely on HTML and CSS for layout and animati
     ];
 
     for (const seed of seeds) {
+      const imageUrl = `/thumbnails/${seed.category.toLowerCase()}.webp`;
       await db.execute(
-        "INSERT OR IGNORE INTO fragments (id, title, category, content, tags) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT OR IGNORE INTO fragments (id, title, category, content, tags, image_url) VALUES ($1, $2, $3, $4, $5, $6)",
         [
           seed.id,
           seed.title,
           seed.category,
           seed.content,
-          JSON.stringify(seed.tags)
+          JSON.stringify(seed.tags),
+          imageUrl
         ]
+      );
+    }
+
+    // Update existing records with missing image_url values to point to default templates
+    const categoriesToUpdate = [
+      { cat: "Typography", url: "/thumbnails/typography.webp" },
+      { cat: "WebGL", url: "/thumbnails/webgl.webp" },
+      { cat: "Motion", url: "/thumbnails/motion.webp" },
+      { cat: "Materiality", url: "/thumbnails/materiality.webp" },
+      { cat: "Paradigms", url: "/thumbnails/paradigms.webp" },
+      { cat: "System", url: "/thumbnails/system.webp" },
+      { cat: "Templates", url: "/thumbnails/templates.webp" }
+    ];
+    for (const item of categoriesToUpdate) {
+      await db.execute(
+        "UPDATE fragments SET image_url = $1 WHERE category = $2 AND (image_url IS NULL OR image_url = '')",
+        [item.url, item.cat]
       );
     }
   }
@@ -773,7 +802,7 @@ Constraint: The solution must rely purely on HTML and CSS for layout and animati
 export async function getFragments(): Promise<Fragment[]> {
   const db = await getDb();
   const rows = await db.select<DbFragment[]>(
-    "SELECT id, title, category, content, tags, created_at FROM fragments ORDER BY created_at DESC"
+    "SELECT id, title, category, content, tags, image_url, created_at FROM fragments ORDER BY created_at DESC"
   );
 
   return rows.map((row) => {
@@ -796,6 +825,7 @@ export async function getFragments(): Promise<Fragment[]> {
       category: row.category,
       content: row.content,
       tags: parsedTags,
+      image_url: row.image_url || undefined,
       created_at: row.created_at
     };
   });
@@ -810,15 +840,21 @@ export async function addFragment(
   const db = await getDb();
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
+  
+  const knownCategories = ["typography", "webgl", "motion", "materiality", "paradigms", "system", "templates"];
+  const catLower = fragment.category.toLowerCase();
+  const catKey = knownCategories.includes(catLower) ? catLower : "templates";
+  const imageUrl = fragment.image_url || `/thumbnails/${catKey}.webp`;
 
   await db.execute(
-    "INSERT INTO fragments (id, title, category, content, tags, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
+    "INSERT INTO fragments (id, title, category, content, tags, image_url, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
     [
       id,
       fragment.title,
       fragment.category,
       fragment.content,
       JSON.stringify(fragment.tags),
+      imageUrl,
       createdAt
     ]
   );
@@ -826,6 +862,7 @@ export async function addFragment(
   return {
     ...fragment,
     id,
+    image_url: imageUrl,
     created_at: createdAt
   };
 }
