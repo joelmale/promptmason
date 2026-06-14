@@ -763,7 +763,23 @@ Constraint: The solution must rely purely on HTML and CSS for layout and animati
     ];
 
     for (const seed of seeds) {
-      const imageUrl = `/thumbnails/${seed.category.toLowerCase()}.webp`;
+      let imageUrl = `/thumbnails/${seed.category.toLowerCase()}.webp`;
+      if (seed.id === "skill-76") {
+        imageUrl = "/thumbnails/atomic_design.png";
+      } else if (seed.id === "template-1") {
+        imageUrl = "/thumbnails/awwwards_interactive_generator.png";
+      } else if (seed.id === "template-2") {
+        imageUrl = "/thumbnails/spatial_webgl_generator.png";
+      } else if (seed.id === "template-3") {
+        imageUrl = "/thumbnails/modern_editorial_setup.png";
+      } else if (seed.id === "template-4") {
+        imageUrl = "/thumbnails/enterprise_saas_wow_dashboard.png";
+      } else if (seed.id === "template-5") {
+        imageUrl = "/thumbnails/immersive_ecommerce_storefront.png";
+      } else if (seed.id === "template-6") {
+        imageUrl = "/thumbnails/zero_js_scrollytelling_landing_page.png";
+      }
+
       await db.execute(
         "INSERT OR IGNORE INTO fragments (id, title, category, content, tags, image_url) VALUES ($1, $2, $3, $4, $5, $6)",
         [
@@ -774,6 +790,24 @@ Constraint: The solution must rely purely on HTML and CSS for layout and animati
           JSON.stringify(seed.tags),
           imageUrl
         ]
+      );
+    }
+
+    // Enforce custom templates thumbnails
+    const customThumbnails = [
+      { id: "skill-76", url: "/thumbnails/atomic_design.png" },
+      { id: "template-1", url: "/thumbnails/awwwards_interactive_generator.png" },
+      { id: "template-2", url: "/thumbnails/spatial_webgl_generator.png" },
+      { id: "template-3", url: "/thumbnails/modern_editorial_setup.png" },
+      { id: "template-4", url: "/thumbnails/enterprise_saas_wow_dashboard.png" },
+      { id: "template-5", url: "/thumbnails/immersive_ecommerce_storefront.png" },
+      { id: "template-6", url: "/thumbnails/zero_js_scrollytelling_landing_page.png" }
+    ];
+
+    for (const item of customThumbnails) {
+      await db.execute(
+        "UPDATE fragments SET image_url = $1 WHERE id = $2",
+        [item.url, item.id]
       );
     }
 
