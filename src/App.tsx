@@ -22,6 +22,7 @@ import {
   getFragments,
   addFragment,
   deleteFragment,
+  updateFragment,
   Fragment
 } from "./services/db";
 import { runCritic, CriticResult } from "./services/critic";
@@ -53,6 +54,7 @@ interface CanvasSectionDropzoneProps {
   onRemoveItem: (canvasId: string) => void;
   variableValues: Record<string, Record<string, string>>;
   onVariableChange: (canvasId: string, name: string, value: string) => void;
+  onEditItem?: (fragment: Fragment) => void;
 }
 
 function CanvasSectionDropzone({
@@ -62,7 +64,8 @@ function CanvasSectionDropzone({
   items,
   onRemoveItem,
   variableValues,
-  onVariableChange
+  onVariableChange,
+  onEditItem
 }: CanvasSectionDropzoneProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `section_${sectionId}`
@@ -97,7 +100,7 @@ function CanvasSectionDropzone({
       >
         <div className="flex flex-col gap-2 min-h-[80px]">
           {items.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center p-4 border border-dashed border-slate-800/60 rounded-lg text-center text-slate-600 text-[10px] font-light">
+            <div className="flex-1 flex items-center justify-center p-4 border border-dashed border-slate-800/60 rounded-lg text-center text-slate-600 text-[10px] font-light select-none">
               Drag blocks here
             </div>
           ) : (
@@ -109,6 +112,7 @@ function CanvasSectionDropzone({
                 onRemove={onRemoveItem}
                 variableValues={variableValues[item.canvasId] || {}}
                 onVariableChange={onVariableChange}
+                onEdit={onEditItem}
               />
             ))
           )}
@@ -123,13 +127,15 @@ interface CanvasDropzoneProps {
   onRemoveItem: (canvasId: string) => void;
   variableValues: Record<string, Record<string, string>>;
   onVariableChange: (canvasId: string, name: string, value: string) => void;
+  onEditItem?: (fragment: Fragment) => void;
 }
 
 function CanvasDropzone({
   assembledItems,
   onRemoveItem,
   variableValues,
-  onVariableChange
+  onVariableChange,
+  onEditItem
 }: CanvasDropzoneProps) {
   const sections = [
     {
@@ -157,15 +163,10 @@ function CanvasDropzone({
   return (
     <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-5 custom-scrollbar" id="canvas-dropzone">
       {assembledItems.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-center max-w-sm mx-auto select-none pointer-events-none my-12">
-          <div className="w-12 h-12 bg-slate-900/40 rounded-2xl border border-slate-800 flex items-center justify-center mb-4 text-slate-500">
-            <Sparkles className="w-6 h-6 animate-pulse" />
-          </div>
-          <h3 className="font-semibold text-slate-300 text-sm">
-            Canvas is empty
-          </h3>
-          <p className="text-xs text-slate-500 font-light mt-1.5 leading-relaxed">
-            Drag and drop prompt blocks from the Library sidebar into any of the 4 canvas sections below.
+        <div className="bg-indigo-950/20 border border-indigo-500/10 rounded-xl p-3 flex items-center gap-3 text-left select-none pointer-events-none mb-1 animate-fade-in">
+          <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
+          <p className="text-[11px] text-slate-400 font-light leading-relaxed">
+            Drag and drop prompt blocks from the Library sidebar directly into the dashed boxes of the 4 canvas sections below.
           </p>
         </div>
       ) : null}
@@ -181,6 +182,7 @@ function CanvasDropzone({
             onRemoveItem={onRemoveItem}
             variableValues={variableValues}
             onVariableChange={onVariableChange}
+            onEditItem={onEditItem}
           />
         ))}
       </div>
@@ -227,6 +229,15 @@ export default function App() {
   const [newContent, setNewContent] = useState<string>("");
   const [newTags, setNewTags] = useState<string>("");
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Edit Fragment Modal States
+  const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
+  const [editingFragment, setEditingFragment] = useState<Fragment | null>(null);
+  const [editTitle, setEditTitle] = useState<string>("");
+  const [editCategory, setEditCategory] = useState<string>("Custom");
+  const [editContent, setEditContent] = useState<string>("");
+  const [editTags, setEditTags] = useState<string>("");
+  const [editFormError, setEditFormError] = useState<string | null>(null);
 
   // API Keys state
   const [anthropicApiKey, setAnthropicApiKey] = useState<string>(
@@ -338,6 +349,61 @@ export default function App() {
         const msg = err instanceof Error ? err.message : String(err);
         alert(`Failed to delete fragment: ${msg}`);
       }
+    }
+  };
+
+  const handleEditFragmentClick = (fragment: Fragment) => {
+    setEditingFragment(fragment);
+    setEditTitle(fragment.title);
+    setEditCategory(fragment.category);
+    setEditContent(fragment.content);
+    setEditTags(fragment.tags.join(", "));
+    setEditFormError(null);
+    setIsEditModalOpen(true);
+  };
+
+  const handleUpdateFragment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEditFormError(null);
+
+    if (!editingFragment) return;
+
+    if (!editTitle.trim() || !editCategory.trim() || !editContent.trim()) {
+      setEditFormError("Title, Category, and Content are required fields.");
+      return;
+    }
+
+    const tagsArray = editTags
+      .split(",")
+      .map((t) => t.trim())
+      .filter((t) => t.length > 0);
+
+    try {
+      const updated: Fragment = {
+        ...editingFragment,
+        title: editTitle.trim(),
+        category: editCategory.trim(),
+        content: editContent.trim(),
+        tags: tagsArray
+      };
+
+      await updateFragment(updated);
+
+      // Sync active canvas items with updated fragment details
+      setAssembledItems((prev) =>
+        prev.map((item) =>
+          item.fragment.id === editingFragment.id
+            ? { ...item, fragment: updated }
+            : item
+        )
+      );
+
+      setIsEditModalOpen(false);
+      setEditingFragment(null);
+      await loadLibrary();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setEditFormError(`Failed to update fragment: ${msg}`);
     }
   };
 
@@ -931,7 +997,7 @@ export default function PremiumWidget({ title = "Odyssey Core v2", theme = 'dark
         setActiveId(null);
       }}
     >
-      <div className="flex h-screen w-screen bg-[#0b0f19] text-slate-200 overflow-hidden font-sans select-none antialiased">
+      <div className="flex h-screen w-screen bg-[#0b0f19] text-slate-200 overflow-hidden font-sans antialiased">
         {/* SIDEBAR: Fragment Library */}
         <aside className="w-80 shrink-0 border-r border-slate-800/80 bg-[#0c1020]/95 flex flex-col h-full">
           {/* Header */}
@@ -1077,6 +1143,7 @@ export default function PremiumWidget({ title = "Odyssey Core v2", theme = 'dark
                       key={f.id}
                       fragment={f}
                       onDelete={handleDeleteFragment}
+                      onEdit={handleEditFragmentClick}
                     />
                   ))
                 )}
@@ -1168,6 +1235,7 @@ export default function PremiumWidget({ title = "Odyssey Core v2", theme = 'dark
             onRemoveItem={handleRemoveCanvasItem}
             variableValues={variableValues}
             onVariableChange={handleVariableChange}
+            onEditItem={handleEditFragmentClick}
           />
         </main>        {/* RIGHT SIDEBAR: Output, Test Drive & Critic Panel */}
         <section className="w-96 shrink-0 border-l border-slate-800/80 bg-[#0c1020]/95 flex flex-col h-full">
@@ -1574,6 +1642,117 @@ export default function PremiumWidget({ title = "Odyssey Core v2", theme = 'dark
                   Save Settings
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL OVERLAY: Edit Fragment */}
+        {isEditModalOpen && editingFragment && (
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-5 shadow-2xl flex flex-col gap-4">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 className="font-semibold text-slate-100 text-base">
+                  Edit Prompt Fragment
+                </h3>
+                <button
+                  onClick={() => {
+                    setIsEditModalOpen(false);
+                    setEditingFragment(null);
+                    setEditFormError(null);
+                  }}
+                  className="p-1 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {editFormError && (
+                <div className="p-2.5 text-xs text-rose-400 bg-rose-950/20 border border-rose-500/20 rounded-lg font-light flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
+                  {editFormError}
+                </div>
+              )}
+
+              <form onSubmit={handleUpdateFragment} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                    Fragment Title
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. JSON Formatter, Persona definition..."
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30 transition-all"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                      Category
+                    </label>
+                    <select
+                      value={editCategory}
+                      onChange={(e) => setEditCategory(e.target.value)}
+                      className="w-full px-2 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-200 focus:outline-none focus:border-indigo-500 transition-all"
+                    >
+                      <option value="System">System</option>
+                      <option value="Context">Context</option>
+                      <option value="Formatting">Formatting</option>
+                      <option value="Custom">Custom</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                      Tags (Comma-separated)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. json, api, enforce"
+                      value={editTags}
+                      onChange={(e) => setEditTags(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30 transition-all"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                    Content (Prompt Text)
+                  </label>
+                  <textarea
+                    required
+                    rows={6}
+                    placeholder="Enter prompt content here..."
+                    value={editContent}
+                    onChange={(e) => setEditContent(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-slate-950 border border-slate-800 rounded-lg text-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/30 transition-all resize-none font-sans"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-800/80">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditModalOpen(false);
+                      setEditingFragment(null);
+                      setEditFormError(null);
+                    }}
+                    className="px-4 py-2 text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg border border-slate-800 hover:border-slate-700 transition-all cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 text-xs bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-slate-100 rounded-lg font-medium transition-all shadow-md shadow-indigo-500/5 cursor-pointer"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}

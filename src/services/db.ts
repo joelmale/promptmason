@@ -874,3 +874,21 @@ export async function deleteFragment(id: string): Promise<void> {
   const db = await getDb();
   await db.execute("DELETE FROM fragments WHERE id = $1", [id]);
 }
+
+/**
+ * Update an existing fragment in the database.
+ */
+export async function updateFragment(fragment: Fragment): Promise<void> {
+  const db = await getDb();
+  await db.execute(
+    "UPDATE fragments SET title = $1, category = $2, content = $3, tags = $4, image_url = $5 WHERE id = $6",
+    [
+      fragment.title,
+      fragment.category,
+      fragment.content,
+      JSON.stringify(fragment.tags),
+      fragment.image_url || null,
+      fragment.id
+    ]
+  );
+}

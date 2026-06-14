@@ -1,13 +1,14 @@
 import { useDraggable } from "@dnd-kit/core";
 import { Fragment } from "../services/db";
-import { Trash2, GripVertical } from "lucide-react";
+import { Trash2, GripVertical, Pencil } from "lucide-react";
 
 interface LibraryItemProps {
   fragment: Fragment;
   onDelete: (id: string) => void;
+  onEdit: (fragment: Fragment) => void;
 }
 
-export function LibraryItem({ fragment, onDelete }: LibraryItemProps) {
+export function LibraryItem({ fragment, onDelete, onEdit }: LibraryItemProps) {
   const { attributes, listeners, setNodeRef, isDragging } =
     useDraggable({
       id: `library_${fragment.id}`,
@@ -66,20 +67,34 @@ export function LibraryItem({ fragment, onDelete }: LibraryItemProps) {
           </span>
         </div>
 
-        {/* Delete button */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete(fragment.id);
-          }}
-          className="p-1 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
-          title="Delete from Library"
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex items-center gap-0.5">
+          {/* Edit button */}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit(fragment);
+            }}
+            className="p-1 text-slate-500 hover:text-indigo-400 hover:bg-indigo-500/10 rounded-lg transition-colors cursor-pointer"
+            title="Edit Fragment"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Delete button */}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(fragment.id);
+            }}
+            className="p-1 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
+            title="Delete from Library"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
-      <p className="text-xs text-slate-400 line-clamp-2 px-1">
+      <p className="text-xs text-slate-400 line-clamp-2 px-1 select-text cursor-text">
         {fragment.content}
       </p>
 

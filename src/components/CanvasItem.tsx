@@ -1,7 +1,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Fragment } from "../services/db";
-import { X, GripVertical } from "lucide-react";
+import { X, GripVertical, Pencil } from "lucide-react";
 import { useMemo } from "react";
 
 export interface AssembledItem {
@@ -41,6 +41,7 @@ interface CanvasItemProps {
   onRemove: (canvasId: string) => void;
   variableValues: Record<string, string>;
   onVariableChange: (canvasId: string, name: string, value: string) => void;
+  onEdit?: (fragment: Fragment) => void;
 }
 
 export function CanvasItem({
@@ -48,7 +49,8 @@ export function CanvasItem({
   index,
   onRemove,
   variableValues,
-  onVariableChange
+  onVariableChange,
+  onEdit
 }: CanvasItemProps) {
   const {
     attributes,
@@ -121,7 +123,7 @@ export function CanvasItem({
             {item.fragment.category}
           </span>
         </div>
-        <p className="text-xs text-slate-300 leading-relaxed font-sans line-clamp-3 bg-slate-955/30 p-2 rounded-lg border border-slate-800/50 font-light">
+        <p className="text-xs text-slate-300 leading-relaxed font-sans line-clamp-3 bg-slate-955/30 p-2 rounded-lg border border-slate-800/50 font-light select-text cursor-text">
           {item.fragment.content}
         </p>
 
@@ -169,14 +171,27 @@ export function CanvasItem({
         )}
       </div>
 
-      {/* Remove Button */}
-      <button
-        onClick={() => onRemove(item.canvasId)}
-        className="p-1 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer self-start"
-        title="Remove block"
-      >
-        <X className="w-4 h-4" />
-      </button>
+      <div className="flex flex-col gap-1.5 shrink-0 self-start">
+        {/* Remove Button */}
+        <button
+          onClick={() => onRemove(item.canvasId)}
+          className="p-1 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer"
+          title="Remove block"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        {/* Edit Button */}
+        {onEdit && (
+          <button
+            onClick={() => onEdit(item.fragment)}
+            className="p-1 text-slate-500 hover:text-indigo-450 hover:bg-indigo-550/10 rounded-lg transition-colors cursor-pointer"
+            title="Edit block content"
+          >
+            <Pencil className="w-4 h-4" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
