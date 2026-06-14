@@ -17,6 +17,15 @@ export async function runCritic(compiledPrompt: string): Promise<CriticResult> {
     const command = Command.create("claude", ["-p", "critic", compiledPrompt]);
     const output = await command.execute();
 
+    // Check if the command execution output shows a skill lookup failure (AGY SDK CLI conflict)
+    if (
+      output.stdout.includes("available skills list") ||
+      output.stdout.includes("don't see a skill named") ||
+      output.stderr.includes("available skills list")
+    ) {
+      throw new Error("AGY SDK CLI conflict detected");
+    }
+
     return {
       stdout: output.stdout,
       stderr: output.stderr,
